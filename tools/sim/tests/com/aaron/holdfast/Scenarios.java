@@ -149,7 +149,7 @@ public class Scenarios {
         eq("reddit app by function", did(), "HOME|Snoo Reader is a Reddit app, and Reddit is blocked.");
         Sim.advance(1000);
         win("com.new.sideload", "Main", view());
-        eq("new file-installed app", did(), "HOME|NewTool was installed from a file, not an app store, so it's blocked.");
+        eq("new file-installed app", did(), "HOME|NewTool was installed from a file, not an app store, so it's blocked. Installed by: com.sec.android.app.myfiles.");
         Sim.advance(1000);
         win("com.old.sideload", "Main", view());
         eq("old file-installed app", did(), "");
@@ -157,13 +157,13 @@ public class Scenarios {
         svc.pm.add("com.fake.old", "Sneaky", false, null, CUTOFF - 999999);
         for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
         win("com.fake.old", "Main", view());
-        eq("backdated install", did(), "HOME|Sneaky was installed from a file, not an app store, so it's blocked.");
+        eq("backdated install", did(), "HOME|Sneaky was installed from a file, not an app store, so it's blocked. Installed by: no record.");
         Sim.advance(1000);
         // an allowed old app removed and something else installed under its name
         svc.pm.add("com.old.sideload", "OldTool", false, null, CUTOFF - 500);
         for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
         win("com.old.sideload", "Main", view());
-        eq("replaced old app", did(), "HOME|OldTool was installed from a file, not an app store, so it's blocked.");
+        eq("replaced old app", did(), "HOME|OldTool was installed from a file, not an app store, so it's blocked. Installed by: no record.");
         Sim.advance(1000);
         win("com.unknown.securefolder", "Main", view());
         starts("app outside main profile", did(), "HOME|This app runs outside your main profile");
@@ -531,7 +531,7 @@ public class Scenarios {
         eq("install rule back on: what was there stays", did(), "");
         svc.pm.add("com.after.on", "AfterOn", false, null, CUTOFF - 5);
         win("com.after.on", "Main", view());
-        eq("install rule back on: new one blocked", did(), "HOME|AfterOn was installed from a file, not an app store, so it's blocked.");
+        eq("install rule back on: new one blocked", did(), "HOME|AfterOn was installed from a file, not an app store, so it's blocked. Installed by: no record.");
         noError("rules off");
 
         // ---- Reddit allowed, mature content not ----
@@ -1326,11 +1326,83 @@ public class Scenarios {
         eq("safe mode: untouched unless chosen", android.provider.Settings.global.get("safe_boot_disallowed"), null);
         noError("safe mode");
 
+        // ---- where an app came from: stores, the phone's own updaters, and files ----
+        fresh();
+        final String META = "com.facebook.system", FILES = "com.sec.android.app.myfiles",
+                INSTALL_UI = "com.google.android.packageinstaller", COPIER = "com.sec.android.easyMover",
+                PRELOAD = "com.example.preloadupdater";
+        svc.pm.add(META, "Meta App Installer", true, null, 0);
+        svc.pm.apps.get(META).installsApps = true;
+        svc.pm.add("com.facebook.appmanager", "Meta App Manager", true, null, 0); // known by name; no install permission of its own
+        svc.pm.add(PRELOAD, "Maker Updater", true, null, 0);                // not known by name: judged by what it is
+        svc.pm.apps.get(PRELOAD).installsApps = true;
+        svc.pm.add(FILES, "My Files", true, null, 0);                       // came with the phone, but only opens the install screen
+        svc.pm.add(INSTALL_UI, "Package installer", true, null, 0);
+        svc.pm.apps.get(INSTALL_UI).installsApps = true;
+        svc.pm.add(COPIER, "Smart Switch", true, null, 0);
+        svc.pm.apps.get(COPIER).installsApps = true;
+        svc.pm.add("com.example.sidestore", "Side Store", false, STORE, CUTOFF + 1000);
+        svc.pm.apps.get("com.example.sidestore").installsApps = true;       // claims it, but did not come with the phone
+        // Messenger, first from the Play Store, then updated by the phone's own Meta updater.
+        svc.pm.add(MSGR, "Messenger", false, META, CUTOFF + 1000);
+        svc.pm.add("com.x.viafiles", "ViaFiles", false, FILES, CUTOFF + 1000);
+        svc.pm.add("com.x.viascreen", "ViaScreen", false, INSTALL_UI, CUTOFF + 1000);
+        svc.pm.add("com.x.viacopier", "ViaCopier", false, COPIER, CUTOFF + 1000);
+        svc.pm.add("com.x.viasidestore", "ViaSideStore", false, "com.example.sidestore", CUTOFF + 1000);
+        svc.pm.add("com.x.viacable", "ViaCable", false, "com.android.shell", CUTOFF + 1000);
+        svc.pm.add("com.x.unknown", "NoInstaller", false, null, CUTOFF + 1000);
+        svc.pm.add("com.x.gone", "InstallerGone", false, "com.not.installed", CUTOFF + 1000);
+        svc.pm.add("com.x.filesaid", "FileSaid", false, PRELOAD, CUTOFF + 1000);
+        svc.pm.apps.get("com.x.filesaid").source = 3;                      // a built-in installer, but it says: local file
+        svc.pm.add("com.x.download", "Downloaded", false, PRELOAD, CUTOFF + 1000);
+        svc.pm.apps.get("com.x.download").source = 4;                      // whoever handled it, a downloaded file is a file
+        svc.pm.add("com.x.storesaid", "StoreSaid", false, STORE, CUTOFF + 1000);
+        svc.pm.apps.get("com.x.storesaid").source = 2;
+        svc.pm.add("com.x.viamanager", "ViaManager", false, "com.facebook.appmanager", CUTOFF + 1000);
+        svc.pm.add("com.x.viapreload", "ViaPreload", false, PRELOAD, CUTOFF + 1000);
+        for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
+        Sim.advance(4000); did();
+        win(MSGR, "MainActivity", view(tv("Chats")));
+        Sim.advance(3000);
+        eq("messenger updated by the phone's own Meta updater opens", did(), "");
+        win("com.x.storesaid", "Main", view());
+        Sim.advance(3000);
+        eq("store install that says store opens", did(), "");
+        win("com.x.viamanager", "Main", view());
+        Sim.advance(3000);
+        eq("updated by the Meta manager opens", did(), "");
+        win("com.x.viapreload", "Main", view());
+        Sim.advance(3000);
+        eq("updated by another updater that is part of the phone opens", did(), "");
+        // The block screen says which app the phone has on record as the installer.
+        String[][] files = {{"com.x.viafiles", "ViaFiles", FILES}, {"com.x.viascreen", "ViaScreen", INSTALL_UI},
+                {"com.x.viacopier", "ViaCopier", COPIER}, {"com.x.viasidestore", "ViaSideStore", "com.example.sidestore"},
+                {"com.x.viacable", "ViaCable", "com.android.shell"}, {"com.x.unknown", "NoInstaller", "no record"},
+                {"com.x.gone", "InstallerGone", "com.not.installed"}, {"com.x.filesaid", "FileSaid", PRELOAD + " (as a file)"},
+                {"com.x.download", "Downloaded", PRELOAD + " (as a file)"}};
+        for (String[] f : files) {
+            win(f[0], "Main", view());
+            eq("not from a store: " + f[1], did(), "HOME|" + f[1]
+                    + " was installed from a file, not an app store, so it's blocked. Installed by: " + f[2] + ".");
+            Sim.advance(1000);
+        }
+        // An app that poses as the Meta updater without being part of the phone earns nothing.
+        fresh();
+        svc.pm.add(META, "Meta App Installer", false, null, CUTOFF + 1000);
+        svc.pm.apps.get(META).installsApps = true;
+        svc.pm.add(MSGR, "Messenger", false, META, CUTOFF + 2000);
+        for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
+        Sim.advance(4000); did();
+        win(MSGR, "MainActivity", view(tv("Chats")));
+        eq("installed by a pretend updater", did(), "HOME|Messenger was installed from a file, not an app store, so it's blocked."
+                + " Installed by: com.facebook.system.");
+        noError("where an app came from");
+
         // ---- odds and ends ----
         fresh();
         svc.pm.ledgerSigned = false;
         win("com.aaron.riyalledger", "LedgerActivity", view());
-        eq("ledger with another signature", did(), "HOME|Riyal Ledger was installed from a file, not an app store, so it's blocked.");
+        eq("ledger with another signature", did(), "HOME|Riyal Ledger was installed from a file, not an app store, so it's blocked. Installed by: " + INSTALLER + ".");
         Sim.advance(3000); did();
         win(CLAUDE, "MainActivity", page("Maintenance mode", "Turn on", "Restart"));
         Sim.advance(3000);

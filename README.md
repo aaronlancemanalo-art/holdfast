@@ -31,6 +31,12 @@ While it is on, these close as soon as they open: Holdfast's own Settings pages 
 
 Reddit is recognised by its address, by the titles its pages use and by its links, so it is also closed inside viewers that show no address and under other web addresses. Reddit apps are recognised by name and by being the app that opens Reddit links.
 
+## Installs from files
+
+While this rule is on, the screens that install an app from a file are closed, and a new app opens only if it came from an app store or from an updater that is part of the phone's own software. That covers the Play Store, the Galaxy Store, and built-in updaters such as the one Samsung phones carry for Meta's apps, which updates Messenger outside the Play Store. An app installed from a file never counts, whichever app handled the file, and neither do the install screen itself, the computer cable or the phone-to-phone copier. Apps that were installed from files before the rule began are on a saved list and keep working.
+
+If an app is closed by this rule, the block screen ends with "Installed by:" and the app the phone has on record as its installer, so a wrong closure can be traced from one screenshot.
+
 ## Reddit
 
 Reddit is blocked in three places at once: the Reddit app on the blocked apps list (it stays there whether or not the app is installed), and `reddit.com` and `redd.it` on the blocked sites list, which also closes other Reddit apps and Reddit under other web addresses. The Reddit section of the app shows whether all three are in place. If one is missing, or a change that would open one is waiting, **Block all of Reddit now** puts everything back in one tap and drops those waiting changes. Other waiting changes are left alone. Build 33 did this once by itself the first time it ran.

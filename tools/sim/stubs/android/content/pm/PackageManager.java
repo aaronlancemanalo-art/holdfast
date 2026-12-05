@@ -2,7 +2,13 @@ package android.content.pm;
 import java.util.*;
 public class PackageManager {
     public static class NameNotFoundException extends Exception { }
-    public static class App { public String label; public boolean system; public String installer; public long firstInstall; }
+    public static class App {
+        public String label; public boolean system; public String installer; public long firstInstall;
+        /** Holds INSTALL_PACKAGES: may install apps without asking. */
+        public boolean installsApps;
+        /** What its installer said it came from: 0 not said, 2 store, 3 local file, 4 downloaded file. */
+        public int source;
+    }
     public Map<String, App> apps = new HashMap<>();
     public Set<String> browsers = new HashSet<>(), searchApps = new HashSet<>(), redditApps = new HashSet<>();
     /** Apps that answer for links to a site: a piece of the address -> the apps. */
@@ -35,9 +41,13 @@ public class PackageManager {
         return l;
     }
     public int checkSignatures(String a, String b) { return ledgerSigned ? 0 : -3; }
+    public int checkPermission(String perm, String pkg) {
+        App a = apps.get(pkg);
+        return a != null && a.installsApps && "android.permission.INSTALL_PACKAGES".equals(perm) ? 0 : -1;
+    }
     public InstallSourceInfo getInstallSourceInfo(String pkg) throws NameNotFoundException {
         App a = apps.get(pkg); if (a == null) throw new NameNotFoundException();
-        InstallSourceInfo s = new InstallSourceInfo(); s.installer = a.installer; return s;
+        InstallSourceInfo s = new InstallSourceInfo(); s.installer = a.installer; s.source = a.source; return s;
     }
     public String getInstallerPackageName(String pkg) { App a = apps.get(pkg); return a == null ? null : a.installer; }
     public List<ApplicationInfo> getInstalledApplications(int flags) {

@@ -9,7 +9,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.InstallSourceInfo;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Rect;
@@ -178,6 +180,26 @@ public class BlockerService extends AccessibilityService {
     private static final Set<String> STORES = new HashSet<>(Arrays.asList(
             "com.android.vending",               // Google Play Store
             "com.sec.android.app.samsungapps")); // Galaxy Store
+    /**
+     * Updaters that come with the phone and keep one maker's apps current outside the stores.
+     * Counted only where they really are part of the phone's software.
+     */
+    private static final Set<String> UPDATERS = new HashSet<>(Arrays.asList(
+            "com.facebook.system",               // Meta App Installer (Samsung phones)
+            "com.facebook.appmanager",           // Meta App Manager
+            "com.facebook.services"));           // Meta Services
+    /**
+     * Built-in installers that are not stores or updaters: the screens that install a file by
+     * hand, the computer cable, and the phone-to-phone copier.
+     */
+    private static final Set<String> NOT_STORES = new HashSet<>(Arrays.asList(
+            "com.google.android.packageinstaller",
+            "com.android.packageinstaller",
+            "com.samsung.android.packageinstaller",
+            "com.android.shell",
+            "com.sec.android.easyMover",
+            "com.sec.android.easyMover.Agent",
+            "com.samsung.android.smartswitchassistant"));
     private long lastBlockAt = 0;
     private String lastBlockReason = "";
     /** When the laptop setup and USB debugging were last looked at (uptime ms). */
@@ -509,7 +531,8 @@ public class BlockerService extends AccessibilityService {
         // 1d. Apps installed from a file (whatever app delivered the file) can't be opened
         if (rules.sideloadBlocked()) haveSideloadList(); // made on the first event, before any app is judged
         if (rules.sideloadBlocked() && isNewSideloadedApp(pkg)) {
-            blockApp(pkg, appLabel(pkg) + " was installed from a file, not an app store, so it's blocked.");
+            blockApp(pkg, appLabel(pkg) + " was installed from a file, not an app store, so it's blocked."
+                    + installedByNote(pkg));
             return;
         }
 
@@ -1470,12 +1493,83 @@ public class BlockerService extends AccessibilityService {
         return r;
     }
 
-    @SuppressWarnings("deprecation")
+    /**
+     * True if the app was put on the phone, or last updated, by an app store or by one of the
+     * phone's own updaters, and not from a file.
+     */
     private static boolean fromStore(PackageManager pm, String pkg) throws Exception {
-        String installer = Build.VERSION.SDK_INT >= 30
-                ? pm.getInstallSourceInfo(pkg).getInstallingPackageName()
-                : pm.getInstallerPackageName(pkg);
-        return installer != null && STORES.contains(installer);
+        Origin o = origin(pm, pkg);
+        if (o.installer == null) return false;
+        if (STORES.contains(o.installer)) return true;
+        if (UPDATERS.contains(o.installer) && cameWithPhone(pm, o.installer)) return true;
+        // Any other installer that is part of the phone: a file is still a file, whoever handled it.
+        return !o.saidFile && isBuiltInInstaller(pm, o.installer);
+    }
+
+    /** What the phone has on record about how an app got here. */
+    private static final class Origin {
+        /** The app that installed it or last updated it; null if there is no record. */
+        String installer;
+        /** True if that installer said it was installing a file. */
+        boolean saidFile;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Origin origin(PackageManager pm, String pkg) throws Exception {
+        Origin o = new Origin();
+        if (Build.VERSION.SDK_INT >= 30) {
+            InstallSourceInfo src = pm.getInstallSourceInfo(pkg);
+            o.installer = src.getInstallingPackageName();
+            // Newer Android also records what the installer said the app came from.
+            if (Build.VERSION.SDK_INT >= 33) {
+                int source = src.getPackageSource();
+                o.saidFile = source == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE
+                        || source == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE;
+            }
+        } else {
+            o.installer = pm.getInstallerPackageName(pkg);
+        }
+        return o;
+    }
+
+    /**
+     * A short tail for the block screen: which app the phone says installed this one. If an app
+     * is ever closed by this rule when it shouldn't be, the screen itself shows why.
+     */
+    private String installedByNote(String pkg) {
+        try {
+            Origin o = origin(getPackageManager(), pkg);
+            return " Installed by: " + (o.installer == null ? "no record" : o.installer)
+                    + (o.saidFile ? " (as a file)" : "") + ".";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static boolean cameWithPhone(PackageManager pm, String pkg) {
+        try {
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            return (ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * True for an installer that came with the phone and is allowed to install apps without
+     * asking: an app store, or a maker's own updater. Samsung phones carry one for Meta's apps,
+     * and it updates Messenger outside the Play Store. Only software that is part of the phone
+     * can hold that permission, so nothing installed later can pass for one. An app that merely
+     * opens the install screen for a file (a file manager, a mail app) does not hold it.
+     */
+    private static boolean isBuiltInInstaller(PackageManager pm, String installer) {
+        if (NOT_STORES.contains(installer) || !cameWithPhone(pm, installer)) return false;
+        try {
+            return pm.checkPermission("android.permission.INSTALL_PACKAGES", installer)
+                    == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**
