@@ -1398,6 +1398,34 @@ public class Scenarios {
                 + " Installed by: com.facebook.system.");
         noError("where an app came from");
 
+        // ---- the Accessibility area: pages that name Holdfast close, whatever they say ----
+        fresh();
+        final String A11Y = "com.samsung.accessibility";
+        svc.pm.add(A11Y, "Accessibility", true, null, 0);
+        win(A11Y, "Menu", page("Accessibility", "Vision enhancements", "Hearing enhancements",
+                "Interaction and dexterity", "Advanced settings", "Installed apps", "1 app"));
+        Sim.advance(3000);
+        eq("accessibility menu stays open", did(), "");
+        win(A11Y, "Menu", page("Accessibility", "Vision enhancements", "Hearing enhancements",
+                "Installed apps", "Holdfast"));
+        Sim.advance(3000);
+        eq("accessibility menu stays open even if it names Holdfast", did(), "");
+        win(A11Y, "List", page("Installed apps", "Holdfast", "On", "Voice Access", "Off"));
+        starts("list of installed accessibility apps", did(), "BACK,HOME|Holdfast's settings are protected");
+        Sim.advance(3000); did();
+        win(A11Y, "Detail", page("Holdfast", "A page worded in some new way"));
+        starts("Holdfast's own page, reworded", did(), "BACK,HOME|Holdfast's settings are protected");
+        Sim.advance(3000); did();
+        win(A11Y, "Vision", page("Vision enhancements", "High contrast font", "Color filter"));
+        Sim.advance(3000);
+        eq("other accessibility pages stay open", did(), "");
+        new Rules(svc).requestRemoval(Rules.TYPE_GUARD, "");
+        Sim.advance(Rules.DELAY_MS + 60_000);
+        win(A11Y, "List", page("Installed apps", "Holdfast", "On"));
+        Sim.advance(3000);
+        eq("tamper protection off after the wait: the list opens", did(), "");
+        noError("accessibility area");
+
         // ---- odds and ends ----
         fresh();
         svc.pm.ledgerSigned = false;

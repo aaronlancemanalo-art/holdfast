@@ -55,6 +55,9 @@ public class BlockerService extends AccessibilityService {
             "com.google.android.permissioncontroller",
             "com.android.permissioncontroller"));
 
+    /** Where Samsung keeps the Accessibility pages, including the list of installed apps. */
+    private static final String ACCESSIBILITY_PKG = "com.samsung.accessibility";
+
     private static final Set<String> INSTALLER_PKGS = new HashSet<>(Arrays.asList(
             "com.google.android.packageinstaller",
             "com.android.packageinstaller",
@@ -745,6 +748,14 @@ public class BlockerService extends AccessibilityService {
             if (rules.isGuardOn() && !setupAllowed()) {
                 if (isSystemUi && s.exact("safe mode")) {
                     block("Safe mode is blocked while tamper protection is on.", true);
+                    return true;
+                }
+                // Samsung's Accessibility area: any of its pages that names Holdfast (the list
+                // of installed apps, its own page, the shortcut pickers) closes, whatever the
+                // wording on it. The Accessibility menu itself stays open for everything else.
+                if (ACCESSIBILITY_PKG.equals(pkg) && s.exact(APP_NAME)
+                        && !s.has("vision enhancements") && !s.has("hearing enhancements")) {
+                    block("Holdfast's settings are protected. Turning protection off takes 24 hours.", true);
                     return true;
                 }
                 if (isSettings) {
