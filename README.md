@@ -37,6 +37,8 @@ Reddit is recognised by its address, by the titles its pages use and by its link
 
 While this rule is on, the screens that install an app from a file are closed, and a new app opens only if it came from an app store or from an updater that is part of the phone's own software. That covers the Play Store, the Galaxy Store, and built-in updaters such as the one Samsung phones carry for Meta's apps, which updates Messenger outside the Play Store. An app installed from a file never counts, whichever app handled the file, and neither do the install screen itself, the computer cable or the phone-to-phone copier. Apps that were installed from files before the rule began are on a saved list and keep working.
 
+**One app from a file, without switching the rule off.** "Allow one app from a file (24h)" starts the usual 24-hour wait. After it the pass is ready for a day and its window can be opened once. For 15 minutes the install screens are let through, the first new app installed from a file goes on the saved list, and the window closes. Anything else installed from a file stays closed, and so does that app if it is a browser, a Reddit app or a manga app.
+
 If an app is closed by this rule, the block screen ends with "Installed by:" and the app the phone has on record as its installer, so a wrong closure can be traced from one screenshot.
 
 ## Reddit

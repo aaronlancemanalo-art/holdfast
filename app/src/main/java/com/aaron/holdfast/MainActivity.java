@@ -39,6 +39,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -439,8 +440,31 @@ public class MainActivity extends Activity {
                     + "Any new app that didn't come from an app store or one of the phone's own updaters "
                     + "won't open. "
                     + "Play Store installs and Holdfast's own updates still work.", 14));
+            // One app, without switching the rule off.
+            if (rules.inOneAppWindow()) {
+                root.addView(text("The one-app window is open for "
+                        + Math.max(1, rules.oneAppWindowLeftMs() / 60_000) + " more minutes. Install your one "
+                        + "app from its file now. The first new app installed from a file is let through and "
+                        + "the window closes. Anything after that stays blocked.", 14));
+                root.addView(button("Close the window now", v -> {
+                    rules.closeOneAppWindow();
+                    render();
+                }));
+            } else if (rules.oneAppReady()) {
+                root.addView(text("Your one-app pass is ready. Have the file on the phone first, then open "
+                        + "the window: it stays open for " + (Rules.ONE_APP_WINDOW_MS / 60_000)
+                        + " minutes, lets one app through and can be opened once.", 14));
+                root.addView(button("Open the one-app window now", v -> {
+                    rules.openOneAppWindow(installedNow());
+                    render();
+                }));
+            } else if (rules.isPending(Rules.TYPE_ONE_APP, "")) {
+                root.addView(text("A one-app pass is on its way (see Waiting to apply).", 14));
+            } else {
+                root.addView(button("Allow one app from a file (24h)", v -> confirmOneApp()));
+            }
             if (!rules.isPending(Rules.TYPE_SIDELOAD, "")) {
-                root.addView(button("Allow installs from files (24h)",
+                root.addView(button("Allow all installs from files (24h)",
                         v -> confirmRemoval(Rules.TYPE_SIDELOAD, "", "installs from files")));
             }
         } else {
@@ -500,6 +524,9 @@ public class MainActivity extends Activity {
                     : Rules.TYPE_SIDELOAD.equals(p.type) ? "Allow installs from files"
                     : Rules.TYPE_MATURE.equals(p.type) ? "Allow mature content on Reddit"
                     : Rules.TYPE_MANGA.equals(p.type) ? "Allow manga apps and sites"
+                    : Rules.TYPE_ONE_APP.equals(p.type) ? "Pass for one app from a file becomes ready"
+                    : Rules.TYPE_ONE_APP_READY.equals(p.type)
+                            ? "Pass for one app is ready (see Installs from files). Unused, it lapses"
                     : Rules.TYPE_LAPTOP.equals(p.type) ? "Laptop setup becomes ready"
                     : Rules.TYPE_LAPTOP_READY.equals(p.type) ? "Laptop setup is ready (see Setup). Unused, it lapses"
                     : Rules.TYPE_SAFEMODE.equals(p.type) ? "Allow Safe mode"
@@ -575,6 +602,35 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Never mind", null)
                 .show();
+    }
+
+    private void confirmOneApp() {
+        new AlertDialog.Builder(this)
+                .setTitle("Allow one app from a file?")
+                .setMessage("In 24 hours the pass becomes ready, and stays ready for a day. You then open "
+                        + "its window once: for " + (Rules.ONE_APP_WINDOW_MS / 60_000) + " minutes an app can "
+                        + "be installed from a file, the first one is let through, and the window closes. "
+                        + "The rule itself stays on. Browsers, Reddit apps and manga apps stay blocked "
+                        + "however they are installed.")
+                .setPositiveButton("Start the 24h wait", (d, w) -> {
+                    rules.requestRemoval(Rules.TYPE_ONE_APP, "");
+                    render();
+                })
+                .setNegativeButton("Never mind", null)
+                .show();
+    }
+
+    /** Every app on the phone right now, by package name. Empty if the list can't be read. */
+    private Set<String> installedNow() {
+        Set<String> names = new HashSet<>();
+        try {
+            for (android.content.pm.PackageInfo pi : getPackageManager().getInstalledPackages(0)) {
+                names.add(pi.packageName);
+            }
+        } catch (Throwable t) {
+            names.clear();
+        }
+        return names;
     }
 
     private void confirmLaptopSetup() {

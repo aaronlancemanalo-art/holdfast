@@ -121,6 +121,8 @@ public class Scenarios {
         if (Objects.equals(got, want)) passes++;
         else { fails++; System.out.println("FAIL " + what + "\n   got : " + got + "\n   want: " + want); }
     }
+    static void ok(String what, boolean got) { eq(what, got, true); }
+
     static void starts(String what, String got, String wantPrefix) {
         if (got != null && got.startsWith(wantPrefix)) passes++;
         else { fails++; System.out.println("FAIL " + what + "\n   got : " + got + "\n   want prefix: " + wantPrefix); }
@@ -1425,6 +1427,101 @@ public class Scenarios {
         Sim.advance(3000);
         eq("tamper protection off after the wait: the list opens", did(), "");
         noError("accessibility area");
+
+        // ---- a pass for one app from a file: 24 hours, one window, one app, the rule stays on ----
+        fresh();
+        final String NO_FILES = "BACK,HOME|Installing apps from files is blocked. Use the Play Store.";
+        final String FROM_FILE = " was installed from a file, not an app store, so it's blocked. Installed by: ";
+        Node installScreen = page("Infinity Game", "Do you want to install this app?", "Cancel", "Install");
+        Node sourcePage = page("Install unknown apps", "My Files", "Allow from this source");
+        win(INSTALLER, "PackageInstallerActivity", installScreen);
+        eq("pass: install screen blocked before asking", did(), NO_FILES);
+        Sim.advance(3000); did();
+        new Rules(svc).requestRemoval(Rules.TYPE_ONE_APP, "");
+        ok("pass: asking opens nothing", !new Rules(svc).inOneAppWindow() && !new Rules(svc).oneAppReady());
+        ok("pass: no window without the wait", !new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
+        Sim.advance(Rules.DELAY_MS - 60_000);
+        win(INSTALLER, "PackageInstallerActivity", installScreen);
+        eq("pass: install screen blocked during the wait", did(), NO_FILES);
+        Sim.advance(120_000); did();
+        new Rules(svc).tick();
+        ok("pass: ready after the wait", new Rules(svc).oneAppReady());
+        ok("pass: the install rule is still on", new Rules(svc).sideloadBlocked());
+        win(INSTALLER, "PackageInstallerActivity", installScreen);
+        eq("pass: ready is not open", did(), NO_FILES);
+        Sim.advance(3000); did();
+        ok("pass: window opens once", new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
+        ok("pass: and only once", !new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
+        win(SETTINGS, "ManageExternalSources", sourcePage);
+        Sim.advance(3000);
+        eq("pass: source permission page open in the window", did(), "");
+        win(INSTALLER, "PackageInstallerActivity", installScreen);
+        Sim.advance(3000);
+        eq("pass: install screen open in the window", did(), "");
+        win("com.new.sideload", "Main", view());
+        eq("pass: an app that was already there earns nothing", did(), "HOME|NewTool" + FROM_FILE + "com.sec.android.app.myfiles.");
+        Sim.advance(3000); did();
+        svc.pm.add("com.x.fromstore", "StoreGame", false, STORE, CUTOFF + 9000);
+        for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
+        ok("pass: a store install doesn't use it up", new Rules(svc).inOneAppWindow());
+        svc.pm.add("com.x.game", "Infinity Game", false, INSTALLER, CUTOFF + 10_000);
+        for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
+        ok("pass: window closes with the first app", !new Rules(svc).inOneAppWindow());
+        win("com.x.game", "Main", view());
+        Sim.advance(3000);
+        eq("pass: the one app opens", did(), "");
+        svc.pm.add("com.x.second", "SecondApp", false, INSTALLER, CUTOFF + 20_000);
+        for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
+        win("com.x.second", "Main", view());
+        eq("pass: a second app stays closed", did(), "HOME|SecondApp" + FROM_FILE + INSTALLER + ".");
+        Sim.advance(3000); did();
+        win(INSTALLER, "PackageInstallerActivity", installScreen);
+        eq("pass: install screen blocked again", did(), NO_FILES);
+        Sim.advance(3000); did();
+        win(SETTINGS, "ManageExternalSources", sourcePage);
+        starts("pass: source permission page blocked again", did(), "BACK,HOME|Letting apps install other apps is blocked");
+        Sim.advance(3000); did();
+        win("com.x.game", "Main", view());
+        Sim.advance(3000);
+        eq("pass: the one app keeps opening", did(), "");
+        noError("one-app pass");
+
+        // The pass is found without the install broadcast, a browser gains nothing, and an unused window lapses.
+        fresh();
+        new Rules(svc).requestRemoval(Rules.TYPE_ONE_APP, "");
+        Sim.advance(Rules.DELAY_MS + 60_000);
+        new Rules(svc).tick();
+        ok("pass 2: window opens", new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
+        svc.pm.add("com.x.passbrowser", "Pass Browser", false, INSTALLER, CUTOFF + 10_000);
+        win("com.x.passbrowser", "Main", view());
+        eq("pass 2: a browser stays a browser", did(), "HOME|Pass Browser is blocked (all browsers are).");
+        ok("pass 2: nothing judged yet, window still open", new Rules(svc).inOneAppWindow());
+        Sim.advance(3000); did();
+        win("com.whatsapp", "Main", view(tv("Chats")));
+        Sim.advance(3000);
+        eq("pass 2: ordinary app", did(), "");
+        ok("pass 2: found without the broadcast, window closed", !new Rules(svc).inOneAppWindow());
+        fresh();
+        new Rules(svc).requestRemoval(Rules.TYPE_ONE_APP, "");
+        Sim.advance(Rules.DELAY_MS + 60_000);
+        new Rules(svc).tick();
+        ok("pass 3: window opens", new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
+        Sim.advance(Rules.ONE_APP_WINDOW_MS + 1000);
+        svc.pm.add("com.x.late", "LateApp", false, INSTALLER, CUTOFF + 10_000);
+        for (android.content.BroadcastReceiver r : new ArrayList<>(svc.receivers)) r.onReceive(svc, new Intent());
+        win("com.x.late", "Main", view());
+        eq("pass 3: after the window, nothing passes", did(), "HOME|LateApp" + FROM_FILE + INSTALLER + ".");
+        ok("pass 3: and it can't be opened again", !new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
+        fresh();
+        new Rules(svc).requestRemoval(Rules.TYPE_ONE_APP, "");
+        Sim.advance(Rules.DELAY_MS + 60_000);
+        new Rules(svc).tick();
+        ok("pass 4: ready", new Rules(svc).oneAppReady());
+        Sim.advance(Rules.ONE_APP_READY_MS + 120_000);
+        new Rules(svc).tick();
+        ok("pass 4: unused for a day, it lapses", !new Rules(svc).oneAppReady()
+                && !new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
+        noError("one-app pass, edges");
 
         // ---- odds and ends ----
         fresh();

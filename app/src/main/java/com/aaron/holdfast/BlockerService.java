@@ -294,6 +294,7 @@ public class BlockerService extends AccessibilityService {
         @Override
         public void onReceive(Context c, Intent i) {
             forgetAppFacts();
+            oneAppCheck();
         }
     };
     private boolean appsChangedOn = false;
@@ -533,6 +534,7 @@ public class BlockerService extends AccessibilityService {
 
         // 1d. Apps installed from a file (whatever app delivered the file) can't be opened
         if (rules.sideloadBlocked()) haveSideloadList(); // made on the first event, before any app is judged
+        if (upNow - oneAppCheckedAt > 700) oneAppCheck();
         if (rules.sideloadBlocked() && isNewSideloadedApp(pkg)) {
             blockApp(pkg, appLabel(pkg) + " was installed from a file, not an app store, so it's blocked."
                     + installedByNote(pkg));
@@ -775,7 +777,7 @@ public class BlockerService extends AccessibilityService {
             }
 
             // 4a. No app can be given permission to install apps (only Holdfast, for its own updates)
-            if (isSettings && rules.sideloadBlocked() && s.has("this source")
+            if (isSettings && rules.sideloadBlocked() && s.has("this source") && !rules.inOneAppWindow()
                     && !(rules.inInstallPermissionWindow() && s.has(APP_NAME))) {
                 block("Letting apps install other apps is blocked while installs from files are.", true);
                 return true;
@@ -791,7 +793,9 @@ public class BlockerService extends AccessibilityService {
                 // is Holdfast or Riyal Ledger, signed with Holdfast's key (MainActivity.isOwnSignedApk).
                 // Within it, every installer screen passes: Samsung's installer and Play Protect show
                 // screens without the app's name, and matching on the name dropped them.
-                boolean ownUpdate = rules.inSelfUpdateWindow();
+                // The same goes for the window of a one-app pass: the screens pass, and what
+                // gets installed is judged afterwards (oneAppCheck lets exactly one app through).
+                boolean ownUpdate = rules.inSelfUpdateWindow() || rules.inOneAppWindow();
                 if (installScreen && !ownUpdate) {
                     block("Installing apps from files is blocked. Use the Play Store.", true);
                     return true;
@@ -1502,6 +1506,44 @@ public class BlockerService extends AccessibilityService {
         }
         sideloadedCache.put(pkg, r);
         return r;
+    }
+
+    private long oneAppCheckedAt = 0;
+
+    /**
+     * While the window of a one-app pass is open: the first app that is new since the window
+     * opened and came from a file goes on the saved list, and the window closes. Apps from a
+     * store don't use the pass up. Anything installed after that stays closed as before.
+     */
+    private void oneAppCheck() {
+        oneAppCheckedAt = SystemClock.uptimeMillis();
+        if (rules == null || !rules.inOneAppWindow()) return;
+        try {
+            if (!haveSideloadList()) return;
+            PackageManager pm = getPackageManager();
+            Set<String> before = rules.oneAppBefore();
+            PackageInfo first = null;
+            for (PackageInfo pi : pm.getInstalledPackages(0)) {
+                ApplicationInfo ai = pi.applicationInfo;
+                if (ai == null || before.contains(pi.packageName)
+                        || pi.packageName.equals(getPackageName())) continue;
+                if ((ai.flags & (ApplicationInfo.FLAG_SYSTEM
+                        | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) continue;
+                if (fromStore(pm, pi.packageName)) continue;
+                if (first == null || pi.firstInstallTime < first.firstInstallTime) first = pi;
+            }
+            if (first == null) return;
+            rules.passOneApp(first.packageName + "|" + first.firstInstallTime);
+            sideloadAllowed = null;
+            sideloadedCache.clear();
+            try {
+                Toast.makeText(this, appLabel(first.packageName) + " is let through. The one-app window "
+                        + "is closed again.", Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable t) {
+            rules.recordError(t);
+        }
     }
 
     /**

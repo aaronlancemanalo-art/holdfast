@@ -47,6 +47,14 @@ public final class Rules {
     private static final String PREFS = "rules";
     private static final long TICK_MIN_MS = 5000;
     private static final long SETUP_WINDOW_MS = 90 * 1000;
+    /** Waiting for this makes a pass for one app from a file ready (the install rule stays on). */
+    public static final String TYPE_ONE_APP = "oneApp";
+    /** The pass is ready: its window can be opened once, until this runs out unused. */
+    public static final String TYPE_ONE_APP_READY = "oneAppReady";
+    /** How long the install screens stay reachable for that one app. */
+    public static final long ONE_APP_WINDOW_MS = 15L * 60 * 1000;
+    /** How long the pass stays ready to be opened once its wait is over. */
+    public static final long ONE_APP_READY_MS = 24L * 60 * 60 * 1000;
     /** How long Developer options stay reachable for the one-time laptop setup. */
     public static final long LAPTOP_WINDOW_MS = 60L * 60 * 1000;
     /** How long the laptop setup stays ready to be opened once its wait is over. */
@@ -366,6 +374,7 @@ public final class Rules {
         boolean manga = mangaBlocked();
         boolean safeMode = safeModeBlocked();
         boolean laptopReady = false;
+        boolean oneAppReady = false;
         JSONArray keep = new JSONArray();
 
         for (int i = 0; i < arr.length(); i++) {
@@ -384,6 +393,8 @@ public final class Rules {
                 else if (TYPE_MANGA.equals(type)) manga = false;
                 else if (TYPE_SAFEMODE.equals(type)) safeMode = false;
                 else if (TYPE_LAPTOP.equals(type)) laptopReady = true;
+                else if (TYPE_ONE_APP.equals(type)) oneAppReady = true;
+                // TYPE_ONE_APP_READY running out: the pass was not used in time, and lapses.
                 // TYPE_LAPTOP_READY running out: the setup was not opened in time, and lapses.
             } else {
                 try {
@@ -400,6 +411,17 @@ public final class Rules {
                 ready.put("type", TYPE_LAPTOP_READY);
                 ready.put("value", "");
                 ready.put("rem", LAPTOP_READY_MS);
+                keep.put(ready);
+            } catch (JSONException ignored) {
+            }
+        }
+
+        if (oneAppReady) {
+            try {
+                JSONObject ready = new JSONObject();
+                ready.put("type", TYPE_ONE_APP_READY);
+                ready.put("value", "");
+                ready.put("rem", ONE_APP_READY_MS);
                 keep.put(ready);
             } catch (JSONException ignored) {
             }
@@ -444,6 +466,65 @@ public final class Rules {
 
     public boolean inInstallPermissionWindow() {
         return inWindow("installUntil");
+    }
+
+    // ---------- a pass for one app from a file ----------
+
+    /**
+     * One app from a file, without switching the install rule off. Asking starts the usual
+     * 24-hour wait. When it is over the pass is "ready" for ONE_APP_READY_MS: its window can be
+     * opened once. For ONE_APP_WINDOW_MS the install screens are let through, the first new app
+     * installed from a file goes on the saved list of allowed apps, and the window closes.
+     * Everything else installed from a file stays closed, and so does that app if it is a
+     * browser, a Reddit app or a manga app.
+     */
+    public boolean oneAppReady() {
+        return isPending(TYPE_ONE_APP_READY, "");
+    }
+
+    /**
+     * Opens the window if the pass is ready. Returns true if it did.
+     * @param installedNow every app on the phone at this moment: none of them can use the pass
+     */
+    public synchronized boolean openOneAppWindow(Set<String> installedNow) {
+        tick(true);
+        if (!oneAppReady() || installedNow == null || installedNow.isEmpty()) return false;
+        cancelPending(TYPE_ONE_APP_READY, "");
+        p.edit().putStringSet("oneAppBefore", new HashSet<>(installedNow)).apply();
+        openWindow("oneAppUntil", ONE_APP_WINDOW_MS);
+        return true;
+    }
+
+    public boolean inOneAppWindow() {
+        return sideloadBlocked() && inWindow("oneAppUntil");
+    }
+
+    public long oneAppWindowLeftMs() {
+        return inOneAppWindow() ? p.getLong("oneAppUntil", 0) - SystemClock.elapsedRealtime() : 0;
+    }
+
+    /** The apps that were on the phone when the window opened. */
+    public Set<String> oneAppBefore() {
+        return new HashSet<>(p.getStringSet("oneAppBefore", new HashSet<String>()));
+    }
+
+    /** Closes the window. The pass is used up either way. */
+    public synchronized void closeOneAppWindow() {
+        p.edit().putLong("oneAppUntil", 0).apply();
+    }
+
+    /** The one app ("package|install time") goes on the saved list, and the window closes. */
+    public synchronized void passOneApp(String entry) {
+        if (!inOneAppWindow() || !sideloadListReady()) return;
+        Set<String> ok = sideloadAllowed();
+        ok.add(entry);
+        setSideloadAllowed(ok);
+        closeOneAppWindow();
+    }
+
+    /** True from asking for the pass until it is used, given up or has lapsed. */
+    public boolean oneAppUnderWay() {
+        return inOneAppWindow() || oneAppReady() || isPending(TYPE_ONE_APP, "");
     }
 
     // ---------- self-repair: the one-time laptop setup, and Safe mode ----------
