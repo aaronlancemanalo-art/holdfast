@@ -77,7 +77,7 @@ Starting the phone in Safe mode switches every added app off, and Android leaves
 
 **The one-time setup** needs a computer with Android's platform-tools and a USB cable.
 
-1. In Holdfast, under Setup: **Start laptop setup (24h)**. When the wait is over the setup is ready, and stays ready for a day.
+1. In Holdfast, under Setup: **Start laptop setup (24h)**. When the wait is over the setup is ready, and stays ready for a week.
 2. At the computer: **Open the laptop window now**. For 60 minutes Developer options are not blocked. Everything else stays protected.
 3. On the phone: Settings > About phone > Software information, tap Build number 7 times. Then Settings > Developer options, switch on USB debugging.
 4. Connect the cable, allow the computer when the phone asks, and run:

@@ -636,7 +636,7 @@ public class MainActivity extends Activity {
     private void confirmLaptopSetup() {
         new AlertDialog.Builder(this)
                 .setTitle("Start the laptop setup?")
-                .setMessage("In 24 hours the setup becomes ready, and stays ready for a day. When you are at "
+                .setMessage("In 24 hours the setup becomes ready, and stays ready for a week. When you are at "
                         + "your laptop you open its window: for " + (Rules.LAPTOP_WINDOW_MS / 60_000)
                         + " minutes Developer options are not blocked, so that one command can be sent "
                         + "over the cable. Everything else stays protected.")

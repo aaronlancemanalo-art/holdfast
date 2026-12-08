@@ -57,8 +57,11 @@ public final class Rules {
     public static final long ONE_APP_READY_MS = 24L * 60 * 60 * 1000;
     /** How long Developer options stay reachable for the one-time laptop setup. */
     public static final long LAPTOP_WINDOW_MS = 60L * 60 * 1000;
-    /** How long the laptop setup stays ready to be opened once its wait is over. */
-    public static final long LAPTOP_READY_MS = 24L * 60 * 60 * 1000;
+    /**
+     * How long the laptop setup stays ready to be opened once its wait is over. A week: the
+     * setup needs a free hour at the laptop, and a single day proved too short to catch.
+     */
+    public static final long LAPTOP_READY_MS = 7L * 24 * 60 * 60 * 1000;
     /** This many crashes of Holdfast in a row and Safe mode is let through again, as a way out. */
     private static final int RESCUE_AFTER_CRASHES = 3;
 

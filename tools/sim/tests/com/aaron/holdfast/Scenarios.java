@@ -1214,9 +1214,12 @@ public class Scenarios {
         Sim.advance(23L * 3600 * 1000);
         lr5.tick();
         eq("still ready 23 hours on", lr5.laptopReady(), true);
+        Sim.advance(Rules.LAPTOP_READY_MS - 24L * 3600 * 1000);
+        lr5.tick();
+        eq("still ready an hour before the week is up", lr5.laptopReady(), true);
         Sim.advance(2L * 3600 * 1000);
         lr5.tick();
-        eq("lapsed after a day unused", lr5.laptopReady() || lr5.openLaptopWindow() || lr5.inLaptopWindow(), false);
+        eq("lapsed after a week unused", lr5.laptopReady() || lr5.openLaptopWindow() || lr5.inLaptopWindow(), false);
         noError("laptop setup given up");
 
         // ---- self-repair ----
