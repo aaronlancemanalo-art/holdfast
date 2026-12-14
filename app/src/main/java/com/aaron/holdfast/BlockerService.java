@@ -265,8 +265,28 @@ public class BlockerService extends AccessibilityService {
                 public void run() {
                     recheckScreen(false);
                 }
+            },
+            new Runnable() {
+                @Override
+                public void run() {
+                    recheckScreen(false);
+                }
+            },
+            new Runnable() {
+                @Override
+                public void run() {
+                    recheckScreen(false);
+                }
+            },
+            new Runnable() {
+                @Override
+                public void run() {
+                    recheckScreen(false);
+                }
             }};
-    private static final long[] RECHECK_AFTER_MS = {60, 250, 800, 2200};
+    // The first four are the original looks; the last three fill the gaps between them, for
+    // pages that fill in a moment after they open and can be tapped in that moment.
+    private static final long[] RECHECK_AFTER_MS = {60, 250, 800, 2200, 25, 130, 450};
 
     /** One more look at a web page after it has stopped changing. */
     private final Runnable webRecheck = new Runnable() {
@@ -422,6 +442,17 @@ public class BlockerService extends AccessibilityService {
             }
         }
 
+        // The page that switches a device admin app on or off is known by its name the instant
+        // it opens, before anything on it has loaded or can be tapped. While tamper protection
+        // is on it closes at once, for every app: there is no time to read whose page it is.
+        if (windowChange && SETTINGS_PKGS.contains(pkg) && rules.isGuardOn() && !setupAllowed()) {
+            CharSequence cls = event.getClassName();
+            if (cls != null && cls.toString().contains("DeviceAdmin")) {
+                block("Holdfast's settings are protected. Turning protection off takes 24 hours.", true);
+                return;
+            }
+        }
+
         long upNow = SystemClock.uptimeMillis();
         if (upNow - cableCheckedAt > 1500) {
             cableCheckedAt = upNow;
@@ -437,7 +468,7 @@ public class BlockerService extends AccessibilityService {
         boolean guardFamily = SETTINGS_PKGS.contains(pkg) || INSTALLER_PKGS.contains(pkg)
                 || SYSTEM_UI_PKGS.contains(pkg);
         AccessibilityNodeInfo root = null;
-        if (guardFamily && (windowChange || dueForScan(pkg, 150))) {
+        if (guardFamily && (windowChange || dueForScan(pkg, 40))) {
             root = getRootInActiveWindow();
             if (root != null && checkSensitiveScreen(root, false)) return;
         }
@@ -908,6 +939,28 @@ public class BlockerService extends AccessibilityService {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra(BlockActivity.EXTRA_REASON, reason);
         startActivity(i);
+    }
+
+    /**
+     * Someone has asked Android to switch Holdfast's uninstall protection off (or it has just
+     * gone off) while tamper protection is on. Android asks Holdfast before it shows its "are
+     * you sure" box, so this runs first: step out, go home, lock the screen.
+     */
+    void interruptAdminChange(String reason) {
+        long now = SystemClock.uptimeMillis();
+        lastBlockAt = now;
+        lastBlockReason = reason;
+        rules.countBlock();
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        performGlobalAction(GLOBAL_ACTION_HOME);
+        if (Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+        try {
+            startActivity(new Intent(this, BlockActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    .putExtra(BlockActivity.EXTRA_REASON, reason));
+        } catch (Throwable t) {
+            rules.recordError(t);
+        }
     }
 
     /** True if the screen may be locked now. Counts the lock if so. */

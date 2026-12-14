@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <device-admin>
-    <uses-policies />
+    <uses-policies>
+        <!-- Lets Holdfast lock the screen when someone tries to switch its protection off. -->
+        <force-lock />
+    </uses-policies>
 </device-admin>

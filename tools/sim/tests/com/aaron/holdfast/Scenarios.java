@@ -1526,6 +1526,41 @@ public class Scenarios {
                 && !new Rules(svc).openOneAppWindow(new HashSet<>(svc.pm.apps.keySet())));
         noError("one-app pass, edges");
 
+        // ---- uninstall protection: the admin page closes before it can be read or tapped ----
+        fresh();
+        final String PROT = "BACK,HOME|Holdfast's settings are protected. Turning protection off takes 24 hours.";
+        win(SETTINGS, "com.android.settings.applications.specialaccess.deviceadmin.DeviceAdminAdd", view());
+        eq("admin page closes while still empty", did(), PROT);
+        Sim.advance(3000); did();
+        win(SETTINGS, "com.android.settings.DeviceAdminAdd", page("Find My Mobile", "Deactivate this device admin app", "Cancel"));
+        eq("any app's admin page closes (no time to read whose it is)", did(), PROT);
+        Sim.advance(3000); did();
+        win(SETTINGS, "SubSettings", view());
+        eq("admin list, nothing loaded yet", did(), "");
+        Sim.advance(50);
+        content(SETTINGS, page("Device admin apps", "Find My Mobile", "Holdfast"));
+        eq("admin list closes as soon as it has filled in", did(), PROT);
+        Sim.advance(3000); did();
+        BlockerService.instance = svc;
+        CharSequence said = new AdminReceiver().onDisableRequested(svc, new Intent());
+        eq("asked to switch protection off: out, home, lock", did(), "BACK,HOME,LOCK|" + AdminReceiver.PROTECTED);
+        eq("and Android is told why", String.valueOf(said), AdminReceiver.PROTECTED);
+        Sim.advance(3000); did();
+        new AdminReceiver().onDisabled(svc, new Intent());
+        eq("protection went off anyway: lock and say so", did(), "BACK,HOME,LOCK|" + AdminReceiver.WENT_OFF);
+        Sim.advance(3000); did();
+        new Rules(svc).requestRemoval(Rules.TYPE_GUARD, "");
+        Sim.advance(Rules.DELAY_MS + 60_000);
+        new Rules(svc).tick();
+        said = new AdminReceiver().onDisableRequested(svc, new Intent());
+        eq("tamper protection off after the wait: nothing steps in", did(), "");
+        eq("and the plain warning is given", String.valueOf(said), "This removes Holdfast's uninstall protection.");
+        win(SETTINGS, "com.android.settings.DeviceAdminAdd", page("Holdfast", "Deactivate this device admin app", "Cancel"));
+        Sim.advance(3000);
+        eq("admin page opens once tamper protection is off", did(), "");
+        BlockerService.instance = null;
+        noError("uninstall protection");
+
         // ---- odds and ends ----
         fresh();
         svc.pm.ledgerSigned = false;
