@@ -1573,7 +1573,22 @@ public class Scenarios {
         starts("Holdfast's battery page still closes", did(), "BACK,HOME|Holdfast's settings are protected");
         Sim.advance(3000); did();
         win(SETTINGS, "com.android.settings.SubSettings", allowBox);
-        starts("the same words on another page still close", did(), "BACK,HOME|Holdfast's settings are protected");
+        Sim.advance(3000);
+        eq("the box is known by its wording too", did(), "");
+        Node samsungBox = page("Stop optimising battery usage?",
+                "Holdfast will be able to run in the background. Its battery usage won't be restricted.",
+                "Cancel", "OK");
+        for (String where : new String[]{SETTINGS, "com.android.systemui"}) {
+            win(where, "android.app.AlertDialog", samsungBox);
+            Sim.advance(3000);
+            eq("Samsung's wording of the box opens (" + where + ")", did(), "");
+        }
+        win(SETTINGS, "android.app.AlertDialog", page("Turn off Holdfast?", "Holdfast will stop.", "Cancel", "OK"));
+        starts("the turn-off box still closes", did(), "BACK,HOME|Holdfast's settings are protected");
+        Sim.advance(3000); did();
+        win(SETTINGS, "android.app.AlertDialog", page("Holdfast", "Stop optimising battery usage?", "Unrestricted",
+                "Optimised", "Restricted"));
+        starts("a page offering limits still closes", did(), "BACK,HOME|Holdfast's settings are protected");
         Sim.advance(3000); did();
         noError("battery allow box");
 

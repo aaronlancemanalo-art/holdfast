@@ -1273,6 +1273,9 @@ public class BlockerService extends AccessibilityService {
         // by their wording, or by their shape (they name Holdfast and offer Cancel plus a button
         // that goes ahead). Permission prompts (Allow / Deny) are not this.
         if (s.has("turn off holdfast") || s.has("stop holdfast")) return true;
+        // The one box of that shape that only ever helps Holdfast: Android asking whether to
+        // stop limiting its battery ("Stop optimising battery usage?"). It never sets a limit.
+        if (isBatteryAllowBox(s)) return false;
         if (s.has(APP_NAME) && s.exact("cancel") && (s.exact("turn off") || s.exact("stop")
                 || s.exact("ok") || s.exact("deactivate"))) return true;
         // Holdfast must be the subject of the page: its name as a title on its own, not just
@@ -1281,6 +1284,15 @@ public class BlockerService extends AccessibilityService {
                 || s.has("use holdfast")
                 || s.has("holdfast shortcut");
         return aboutHoldfast && s.hasAny(CONTROL_WORDS);
+    }
+
+    /** Android's box that takes the battery limit off an app, in either spelling. */
+    static boolean isBatteryAllowBox(Screen s) {
+        boolean asks = s.has("stop optimizing battery") || s.has("stop optimising battery")
+                || s.has("always run in background") || s.has("always run in the background");
+        boolean offersLimits = s.exact("restricted") || s.exact("optimized") || s.exact("optimised")
+                || s.exact("unrestricted") || s.has("force stop") || s.has("uninstall");
+        return asks && !offersLimits;
     }
 
     // ---------- mature content on Reddit ----------
