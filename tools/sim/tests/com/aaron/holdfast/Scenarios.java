@@ -1561,6 +1561,22 @@ public class Scenarios {
         BlockerService.instance = null;
         noError("uninstall protection");
 
+        // ---- the "always run" battery box from Setup passes; battery limit pages still close ----
+        fresh();
+        Node allowBox = page("Let app always run in background?", "Holdfast",
+                "Allowing Holdfast to always run in the background may reduce battery life. Battery optimization",
+                "Deny", "Allow");
+        win(SETTINGS, "com.android.settings.fuelgauge.RequestIgnoreBatteryOptimizations", allowBox);
+        Sim.advance(3000);
+        eq("battery allow box opens", did(), "");
+        win(SETTINGS, "com.android.settings.SubSettings", page("Holdfast", "Unrestricted", "Optimized", "Restricted"));
+        starts("Holdfast's battery page still closes", did(), "BACK,HOME|Holdfast's settings are protected");
+        Sim.advance(3000); did();
+        win(SETTINGS, "com.android.settings.SubSettings", allowBox);
+        starts("the same words on another page still close", did(), "BACK,HOME|Holdfast's settings are protected");
+        Sim.advance(3000); did();
+        noError("battery allow box");
+
         // ---- odds and ends ----
         fresh();
         svc.pm.ledgerSigned = false;

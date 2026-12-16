@@ -445,6 +445,10 @@ public class BlockerService extends AccessibilityService {
         // The page that switches a device admin app on or off is known by its name the instant
         // it opens, before anything on it has loaded or can be tapped. While tamper protection
         // is on it closes at once, for every app: there is no time to read whose page it is.
+        if (windowChange && SETTINGS_PKGS.contains(pkg)) {
+            CharSequence c = event.getClassName();
+            settingsWindowClass = c == null ? "" : c.toString();
+        }
         if (windowChange && SETTINGS_PKGS.contains(pkg) && rules.isGuardOn() && !setupAllowed()) {
             CharSequence cls = event.getClassName();
             if (cls != null && cls.toString().contains("DeviceAdmin")) {
@@ -791,7 +795,11 @@ public class BlockerService extends AccessibilityService {
                     block("Holdfast's settings are protected. Turning protection off takes 24 hours.", true);
                     return true;
                 }
-                if (isSettings) {
+                // Android's own "let this app always run" box, asked for from Holdfast's Setup.
+                // It can only take a battery limit away from Holdfast, never add one.
+                boolean batteryAllowBox = isSettings
+                        && settingsWindowClass.contains("RequestIgnoreBatteryOptimizations");
+                if (isSettings && !batteryAllowBox) {
                     String why = protectedSettingsPage(s, english);
                     if (why != null) {
                         // Stepping back first closes the page (and any dialog on it), so it isn't
@@ -1035,6 +1043,9 @@ public class BlockerService extends AccessibilityService {
             return false;
         }
     }
+
+    /** The class of the last window Settings opened, as its window event named it. */
+    private String settingsWindowClass = "";
 
     /** During first setup the admin-activation screen must be reachable. */
     private boolean setupAllowed() {
