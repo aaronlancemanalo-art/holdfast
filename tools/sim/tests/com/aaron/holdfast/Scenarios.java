@@ -107,6 +107,12 @@ public class Scenarios {
         svc.onAccessibilityEvent(new AccessibilityEvent(pkg, type, cls));
     }
     static void win(String pkg, String cls, Node root) { fire(pkg, 32, cls, root, pkg); }
+    /** A tap on a row with these texts in it. The screen stays as it was. */
+    static void tap(String pkg, String... texts) {
+        AccessibilityEvent e = new AccessibilityEvent(pkg, 1, "android.widget.LinearLayout");
+        e.text.addAll(Arrays.asList(texts));
+        svc.onAccessibilityEvent(e);
+    }
     static void content(String pkg, Node root) { fire(pkg, 2048, null, root, pkg); }
     /** What Holdfast did since the last call: actions, then the reason on the block screen. */
     static String did() {
@@ -344,7 +350,7 @@ public class Scenarios {
         eq("admin setup allowed", did(), "");
         svc.dpm.active = true;
         win(SETTINGS, "DeviceAdminAdd", page("Holdfast", "Deactivate this device admin app", "Cancel"));
-        starts("admin page once active", did(), "BACK,HOME|Holdfast's settings are protected");
+        starts("admin page once active", did(), "BACK,HOME,LOCK|Holdfast's settings are protected");
         Sim.advance(3000); did();
         Node unknownSources = page("Install unknown apps", "Holdfast", "Allow from this source",
                 "By installing apps from this source, you agree that you are responsible.");
@@ -1530,10 +1536,12 @@ public class Scenarios {
         fresh();
         final String PROT = "BACK,HOME|Holdfast's settings are protected. Turning protection off takes 24 hours.";
         win(SETTINGS, "com.android.settings.applications.specialaccess.deviceadmin.DeviceAdminAdd", view());
-        eq("admin page closes while still empty", did(), PROT);
+        final String PROT_LOCK = PROT.replace("HOME|", "HOME,LOCK|");
+        eq("admin page closes and locks while still empty", did(), PROT_LOCK);
+        ok("and can't be tapped meanwhile", svc.wm.up.size() == 1);
         Sim.advance(3000); did();
         win(SETTINGS, "com.android.settings.DeviceAdminAdd", page("Find My Mobile", "Deactivate this device admin app", "Cancel"));
-        eq("any app's admin page closes (no time to read whose it is)", did(), PROT);
+        eq("any app's admin page closes (no time to read whose it is)", did(), PROT_LOCK);
         Sim.advance(3000); did();
         win(SETTINGS, "SubSettings", view());
         eq("admin list, nothing loaded yet", did(), "");
@@ -1591,6 +1599,63 @@ public class Scenarios {
         starts("a page offering limits still closes", did(), "BACK,HOME|Holdfast's settings are protected");
         Sim.advance(3000); did();
         noError("battery allow box");
+
+        // ---- removing Holdfast from its own page in Settings ----
+        fresh();
+        // The tap on its row in Settings > Apps is enough: the page never gets to open.
+        tap(SETTINGS, "Holdfast", "65.09 KB");
+        eq("tap on Holdfast's row", did(), PROT);
+        ok("taps are swallowed from there", svc.wm.up.size() == 1);
+        // The page opening a moment later, inside the same second, is still covered.
+        Sim.advance(200);
+        win(SETTINGS, "com.android.settings.SubSettings", page("Holdfast", "Uninstall", "Force stop"));
+        ok("still covered when the page opens", svc.wm.up.size() == 1);
+        Sim.advance(200);
+        win(SETTINGS, "com.android.settings.DeviceAdminAdd", page("Holdfast", "Deactivate and uninstall", "Cancel"));
+        eq("the deactivate page locks even right after another block", did(), PROT_LOCK);
+        Sim.advance(5000);
+        did();
+        ok("the cover always goes away", svc.wm.up.isEmpty());
+        // The page reached some other way, with only its Uninstall button readable yet.
+        win(SETTINGS, "com.android.settings.SubSettings", view());
+        ok("a new Settings page can't be tapped until it has been read", svc.wm.up.size() == 1);
+        Sim.advance(50);
+        content(SETTINGS, page("Holdfast", "Uninstall"));
+        eq("page with only Uninstall loaded", did(), PROT);
+        Sim.advance(5000); did();
+        // Ordinary use of Settings: other rows, other pages, and the cover is brief.
+        tap(SETTINGS, "WhatsApp", "210 MB");
+        tap(SETTINGS, "Holdfast helper notes");
+        win(SETTINGS, "com.android.settings.SubSettings", page("WhatsApp", "Uninstall", "Force stop"));
+        Sim.advance(360);
+        ok("cover gone after a moment", svc.wm.up.isEmpty());
+        Sim.advance(3000);
+        eq("other apps' pages stay open", did(), "");
+        tap("com.whatsapp", "Holdfast");
+        eq("a tap in another app means nothing", did(), "");
+        ok("and puts no cover up", svc.wm.up.isEmpty());
+        for (int i = 0; i < 40; i++) { win(SETTINGS, "com.android.settings.SubSettings", page("Display")); Sim.advance(100); }
+        Sim.advance(400);
+        ok("page after page: the cover still ends", svc.wm.up.isEmpty());
+        did();
+        win(SETTINGS, "com.android.settings.SubSettings", page("Display"));
+        svc.onUnbind(new Intent());
+        ok("switched off: no cover left behind", svc.wm.up.isEmpty());
+        // Installing Holdfast's own update needs its row in "Install unknown apps".
+        fresh();
+        new Rules(svc).openInstallPermissionWindow();
+        tap(SETTINGS, "Holdfast");
+        eq("its row is open for its own update", did(), "");
+        // Once tamper protection is off after the wait, nothing steps in.
+        new Rules(svc).requestRemoval(Rules.TYPE_GUARD, "");
+        Sim.advance(Rules.DELAY_MS + 60_000);
+        new Rules(svc).tick();
+        did();
+        tap(SETTINGS, "Holdfast");
+        win(SETTINGS, "com.android.settings.DeviceAdminAdd", page("Holdfast", "Deactivate and uninstall", "Cancel"));
+        Sim.advance(3000);
+        eq("protection off: it can be removed normally", did(), "");
+        noError("removing Holdfast from Settings");
 
         // ---- odds and ends ----
         fresh();

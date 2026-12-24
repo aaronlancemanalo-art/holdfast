@@ -356,6 +356,7 @@ public class BlockerService extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         instance = null;
+        shield.down();
         stopExtras();
         comeBack();
         return super.onUnbind(intent);
@@ -364,6 +365,7 @@ public class BlockerService extends AccessibilityService {
     @Override
     public void onDestroy() {
         instance = null;
+        shield.down();
         stopExtras();
         comeBack();
         super.onDestroy();
@@ -432,6 +434,16 @@ public class BlockerService extends AccessibilityService {
 
         rules.tick();
 
+        // A tap is only looked at for one thing: Holdfast's own row in Settings.
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (SETTINGS_PKGS.contains(pkg) && rules.isGuardOn() && !setupAllowed()
+                    && !rules.inInstallPermissionWindow() && tappedHoldfast(event)) {
+                shieldUp(SHIELD_BLOCK_MS);
+                block(PROTECTED_PAGE, true);
+            }
+            return;
+        }
+
         boolean windowChange = event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
         // Every new screen gets more looks shortly after, for pages that fill in late and for
         // the rare event that arrives while another block is still being handled.
@@ -450,11 +462,21 @@ public class BlockerService extends AccessibilityService {
             settingsWindowClass = c == null ? "" : c.toString();
         }
         if (windowChange && SETTINGS_PKGS.contains(pkg) && rules.isGuardOn() && !setupAllowed()) {
-            CharSequence cls = event.getClassName();
-            if (cls != null && cls.toString().contains("DeviceAdmin")) {
-                block("Holdfast's settings are protected. Turning protection off takes 24 hours.", true);
+            if (settingsWindowClass.contains("DeviceAdmin")) {
+                // "Deactivate and uninstall" on this page removes an app without asking it first
+                // and stops it before anything else can run, so the page must not be tapped at all.
+                boolean again = SystemClock.uptimeMillis() - adminPageAt < 400;
+                adminPageAt = SystemClock.uptimeMillis();
+                shieldUp(SHIELD_BLOCK_MS);
+                if (!again) interruptAdminChange(PROTECTED_PAGE);
                 return;
             }
+            // Any other new Settings page can't be tapped until there has been time to read it.
+            shieldUp(SHIELD_READ_MS);
+        }
+        if (windowChange && INSTALLER_PKGS.contains(pkg) && rules.isGuardOn()
+                && !rules.inSelfUpdateWindow() && !rules.inOneAppWindow()) {
+            shieldUp(SHIELD_READ_MS);
         }
 
         long upNow = SystemClock.uptimeMillis();
@@ -802,6 +824,7 @@ public class BlockerService extends AccessibilityService {
                 if (isSettings && !batteryAllowBox) {
                     String why = protectedSettingsPage(s, english);
                     if (why != null) {
+                        shieldUp(SHIELD_BLOCK_MS);
                         // Stepping back first closes the page (and any dialog on it), so it isn't
                         // still there the next time Settings is opened.
                         block(why, true);
@@ -810,6 +833,7 @@ public class BlockerService extends AccessibilityService {
                 }
                 if (isInstaller && s.has(APP_NAME)
                         && (s.has("uninstall") || (!english && !rules.inSelfUpdateWindow()))) {
+                    shieldUp(SHIELD_BLOCK_MS);
                     block("Uninstalling Holdfast is blocked. Turn protection off in the app first (24 hours).", true);
                     return true;
                 }
@@ -1044,6 +1068,34 @@ public class BlockerService extends AccessibilityService {
         }
     }
 
+    private static final String PROTECTED_PAGE =
+            "Holdfast's settings are protected. Turning protection off takes 24 hours.";
+    /** Taps are swallowed this long on a new Settings page, while it is being read. */
+    private static final long SHIELD_READ_MS = 350;
+    /** And this long on a page that is being closed. */
+    private static final long SHIELD_BLOCK_MS = 1500;
+    private final Shield shield = new Shield(this);
+    /** When a device admin page last opened (uptime ms). */
+    private long adminPageAt = -10_000;
+
+    private void shieldUp(long ms) {
+        try {
+            shield.up(ms);
+        } catch (Throwable t) {
+            rules.recordError(t); // the ordinary block still runs
+        }
+    }
+
+    /** True if the row that was tapped is Holdfast's: its name stands on its own in it. */
+    private static boolean tappedHoldfast(AccessibilityEvent event) {
+        List<CharSequence> texts = event.getText();
+        if (texts == null) return false;
+        for (CharSequence t : texts) {
+            if (t != null && t.toString().trim().toLowerCase(Locale.ROOT).equals(APP_NAME)) return true;
+        }
+        return false;
+    }
+
     /** The class of the last window Settings opened, as its window event named it. */
     private String settingsWindowClass = "";
 
@@ -1245,6 +1297,8 @@ public class BlockerService extends AccessibilityService {
     // list rows can show for other apps).
     private static final String[] CONTROL_WORDS = {
             "force stop",            // Holdfast's App info page
+            "uninstall",
+            "deactivate",
             "clear data",            // its Storage page
             "clear storage",
             "use holdfast",          // its Accessibility switch

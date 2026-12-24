@@ -18,7 +18,9 @@ public abstract class Context {
     public String getPackageName() { return "com.aaron.holdfast"; }
     public android.content.pm.PackageManager getPackageManager() { return pm; }
     public android.content.res.Resources getResources() { return res; }
+    public android.view.FakeWindows wm = new android.view.FakeWindows();
     public Object getSystemService(String name) {
+        if ("window".equals(name)) return wm;
         if ("activity".equals(name)) return am;
         if ("device_policy".equals(name)) return dpm;
         if ("jobscheduler".equals(name)) return jobs;
