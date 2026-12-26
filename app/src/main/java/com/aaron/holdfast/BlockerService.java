@@ -841,7 +841,8 @@ public class BlockerService extends AccessibilityService {
 
             // 4a. No app can be given permission to install apps (only Holdfast, for its own updates)
             if (isSettings && rules.sideloadBlocked() && s.has("this source") && !rules.inOneAppWindow()
-                    && !(rules.inInstallPermissionWindow() && s.has(APP_NAME))) {
+                    && !(rules.inInstallPermissionWindow() && s.has(APP_NAME))
+                    && !(s.exact("songscape") && songScapeTrusted())) {
                 block("Letting apps install other apps is blocked while installs from files are.", true);
                 return true;
             }
@@ -858,7 +859,9 @@ public class BlockerService extends AccessibilityService {
                 // screens without the app's name, and matching on the name dropped them.
                 // The same goes for the window of a one-app pass: the screens pass, and what
                 // gets installed is judged afterwards (oneAppCheck lets exactly one app through).
-                boolean ownUpdate = rules.inSelfUpdateWindow() || rules.inOneAppWindow();
+                // SongScape updating itself passes too: Android names both sides of that install.
+                boolean ownUpdate = rules.inSelfUpdateWindow() || rules.inOneAppWindow()
+                        || songScapeUpdating();
                 if (installScreen && !ownUpdate) {
                     block("Installing apps from files is blocked. Use the Play Store.", true);
                     return true;
@@ -1624,6 +1627,51 @@ public class BlockerService extends AccessibilityService {
         }
         redditLinkApps = reddit;
         return found;
+    }
+
+    /**
+     * SongScape, Aaron's own wallpaper and music app, updates itself from his PC. An update to an
+     * app that is already allowed is not a new app, so it isn't what the install rule is for.
+     */
+    private static final String SONGSCAPE_PKG = "app.songscape.phone";
+    /** SHA-256 of the certificate SongScape is signed with. */
+    private static final String SONGSCAPE_CERT =
+            "82ba618d9275ee28e6ae145c33d2efa799670439a1e9bad8e4d8e944ccd1290a";
+
+    /** SongScape is on the phone, signed with its own key, and already allowed to open. */
+    private boolean songScapeTrusted() {
+        if (Build.VERSION.SDK_INT < 28 || !isInstalledHere(SONGSCAPE_PKG)) return false;
+        try {
+            byte[] cert = new byte[32];
+            for (int i = 0; i < 32; i++) {
+                cert[i] = (byte) Integer.parseInt(SONGSCAPE_CERT.substring(2 * i, 2 * i + 2), 16);
+            }
+            return getPackageManager().hasSigningCertificate(SONGSCAPE_PKG, cert,
+                    PackageManager.CERT_INPUT_SHA256) && !isNewSideloadedApp(SONGSCAPE_PKG);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * True while SongScape is installing SongScape. The app being installed is declared to
+     * Android up front, and Android refuses the install if the file is any other app or has
+     * another signature.
+     */
+    private boolean songScapeUpdating() {
+        try {
+            if (!songScapeTrusted()) return false;
+            boolean found = false;
+            for (PackageInstaller.SessionInfo si : getPackageManager().getPackageInstaller().getAllSessions()) {
+                if (!SONGSCAPE_PKG.equals(si.getInstallerPackageName())) continue;
+                if (!SONGSCAPE_PKG.equals(si.getAppPackageName())) return false;
+                found = true;
+            }
+            return found;
+        } catch (Throwable t) {
+            rules.recordError(t);
+            return false;
+        }
     }
 
     private Boolean ledgerTrusted = null;

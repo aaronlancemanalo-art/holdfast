@@ -439,7 +439,7 @@ public class MainActivity extends Activity {
             root.addView(text("ON: installing apps from downloaded files (APKs) is blocked, from any app. "
                     + "Any new app that didn't come from an app store or one of the phone's own updaters "
                     + "won't open. "
-                    + "Play Store installs and Holdfast's own updates still work.", 14));
+                    + "Play Store installs, Holdfast's own updates and SongScape's updates still work.", 14));
             // One app, without switching the rule off.
             if (rules.inOneAppWindow()) {
                 root.addView(text("The one-app window is open for "

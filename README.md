@@ -43,6 +43,8 @@ While this rule is on, the screens that install an app from a file are closed, a
 
 **One app from a file, without switching the rule off.** "Allow one app from a file (24h)" starts the usual 24-hour wait. After it the pass is ready for a day and its window can be opened once. For 15 minutes the install screens are let through, the first new app installed from a file goes on the saved list, and the window closes. Anything else installed from a file stays closed, and so does that app if it is a browser, a Reddit app or a manga app.
 
+**SongScape's own updates.** SongScape (`app.songscape.phone`) updates itself from Aaron's PC. That passes only when SongScape is already installed and allowed, carries its own certificate (pinned in `BlockerService`), and has told Android that the app it is installing is SongScape. A first install of it, and any other app, still follows the rule above.
+
 If an app is closed by this rule, the block screen ends with "Installed by:" and the app the phone has on record as its installer, so a wrong closure can be traced from one screenshot.
 
 ## Reddit

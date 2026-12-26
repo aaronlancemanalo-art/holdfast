@@ -41,6 +41,15 @@ public class PackageManager {
         return l;
     }
     public int checkSignatures(String a, String b) { return ledgerSigned ? 0 : -3; }
+    public PackageInstaller packageInstaller = new PackageInstaller();
+    public PackageInstaller getPackageInstaller() { return packageInstaller; }
+    /** Package -> hex SHA-256 of the certificate it is signed with. */
+    public Map<String, String> certs = new HashMap<>();
+    public boolean hasSigningCertificate(String pkg, byte[] cert, int type) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : cert) sb.append(String.format("%02x", b & 0xff));
+        return type == 1 && sb.toString().equals(certs.get(pkg));
+    }
     public int checkPermission(String perm, String pkg) {
         App a = apps.get(pkg);
         return a != null && a.installsApps && "android.permission.INSTALL_PACKAGES".equals(perm) ? 0 : -1;

@@ -1689,6 +1689,38 @@ public class Scenarios {
         eq("protection off: it can be removed normally", did(), "");
         noError("removing Holdfast from Settings");
 
+        // ---- SongScape updating itself, and nothing else on its back ----
+        final String SONG = "app.songscape.phone",
+                SONG_CERT = "82ba618d9275ee28e6ae145c33d2efa799670439a1e9bad8e4d8e944ccd1290a";
+        Node songInstall = page("SongScape", "Do you want to update this app?", "Cancel", "Update");
+        Node songSource = page("Install unknown apps", "SongScape", "Allow from this source");
+        for (int k = 0; k < 6; k++) {
+            fresh();
+            boolean onList = k != 1;
+            svc.pm.add(SONG, "SongScape", false, SONG, onList ? CUTOFF - 3000 : CUTOFF + 50_000);
+            if (!onList) { win("com.whatsapp", "Main", view(tv("Chats"))); Sim.advance(3000); did();
+                svc.pm.apps.get(SONG).firstInstall = CUTOFF + 99_000; Sim.advance(61_000); }
+            svc.pm.certs.put(SONG, k == 2 ? "00" : SONG_CERT);
+            if (k != 3) svc.pm.packageInstaller.sessions.add(
+                    new android.content.pm.PackageInstaller.SessionInfo(SONG, k == 4 ? "com.other.app" : SONG));
+            if (k == 5) svc.pm.packageInstaller.sessions.add(
+                    new android.content.pm.PackageInstaller.SessionInfo(SONG, null));
+            win(INSTALLER, "PackageInstallerActivity", songInstall);
+            Sim.advance(3000);
+            String what = new String[]{"its own update opens", "not allowed yet: closed", "another signature: closed",
+                    "no update under way: closed", "installing another app: closed", "an unnamed install beside it: closed"}[k];
+            if (k == 0) eq("SongScape, " + what, did(), "");
+            else starts("SongScape, " + what, did(), NO_FILES);
+            Sim.advance(3000); did();
+            win(SETTINGS, "ManageExternalSources", songSource);
+            Sim.advance(3000);
+            if (k == 1 || k == 2) starts("SongScape's permission page, " + what, did(), "BACK,HOME|Letting apps install other apps");
+            else eq("SongScape's permission page opens (" + k + ")", did(), "");
+        }
+        win(SETTINGS, "ManageExternalSources", page("Install unknown apps", "My Files", "Allow from this source"));
+        starts("another app's permission page still closes", did(), "BACK,HOME|Letting apps install other apps");
+        noError("SongScape updates");
+
         // ---- odds and ends ----
         fresh();
         svc.pm.ledgerSigned = false;
