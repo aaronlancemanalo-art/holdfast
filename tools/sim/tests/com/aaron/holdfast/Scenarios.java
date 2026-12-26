@@ -1641,6 +1641,38 @@ public class Scenarios {
         win(SETTINGS, "com.android.settings.SubSettings", page("Display"));
         svc.onUnbind(new Intent());
         ok("switched off: no cover left behind", svc.wm.up.isEmpty());
+        // A tap that arrives without the row's words, or with them joined up.
+        for (int k = 0; k < 3; k++) {
+            fresh();
+            BlockerService.instance = svc;
+            AccessibilityEvent e = new AccessibilityEvent(SETTINGS, 1, "android.widget.LinearLayout");
+            if (k == 0) e.source = page("Holdfast", "66 KB");
+            if (k == 1) e.desc = "Holdfast, 66 KB";
+            if (k == 2) e.text.add("Holdfast\n66 KB");
+            svc.onAccessibilityEvent(e);
+            eq("tap on the row, form " + k, did(), PROT);
+            ok("the page is hidden at once, form " + k, svc.wm.up.size() == 1 && svc.wm.up.get(0).color == 0xFF000000);
+            Sim.advance(800);
+            ok("the block screen shows again, form " + k, svc.wm.up.isEmpty() || svc.wm.up.get(0).color == 0);
+        }
+        // A page that takes longer than the cover to fill in: it stays covered until it is read.
+        fresh();
+        BlockerService.instance = svc;
+        win(SETTINGS, "com.android.settings.SubSettings", view());
+        Sim.advance(600);
+        ok("slow page still covered after 0.6 s", svc.wm.up.size() == 1);
+        Node slow = page("Holdfast", "Uninstall", "Force stop");
+        slow.pkg = SETTINGS;
+        svc.fakeRoot = slow;                                   // filled in, and no event says so
+        Sim.advance(120);
+        eq("and closed before the cover lifts", did(), PROT);
+        ok("hidden while it closes", svc.wm.up.size() == 1);
+        Sim.advance(5000); did();
+        ok("then gone", svc.wm.up.isEmpty());
+        win(SETTINGS, "com.android.settings.SubSettings", view());
+        Sim.advance(1400);
+        ok("a page that never fills in isn't covered for good", svc.wm.up.isEmpty());
+        did();
         // Installing Holdfast's own update needs its row in "Install unknown apps".
         fresh();
         new Rules(svc).openInstallPermissionWindow();

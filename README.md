@@ -31,7 +31,7 @@ While it is on, these close as soon as they open: Holdfast's own Settings pages 
 
 The page that switches a device admin app on or off closes the instant it opens, for every app, before anything on it has loaded. If Android is asked to switch Holdfast's uninstall protection off anyway, Holdfast steps out, goes home and locks the screen before Android can show its confirmation. Settings screens are also re-read more often, so a page that fills in late is caught sooner.
 
-Tapping Holdfast's own row in Settings closes Settings at once, before its page opens. A new Settings or uninstall screen also can't be tapped for about a third of a second, while it is being read (an invisible cover, `Shield.java`, that always removes itself). The device admin page locks the screen, because its "Deactivate and uninstall" button removes an app without asking it first.
+Tapping Holdfast's own row in Settings closes Settings at once, before its page opens. A new Settings or uninstall screen also can't be tapped until it has been read (an invisible cover, `Shield.java`, usually a third of a second and never more than 1.2 seconds for a page that is let through). A page being closed is hidden behind it as well. The device admin page locks the screen, because its "Deactivate and uninstall" button removes an app without asking it first.
 
 In Samsung's Accessibility area, every page that names Holdfast closes whatever its wording: the list of installed apps, Holdfast's own page and the shortcut pickers. The Accessibility menu and its other pages stay open.
 

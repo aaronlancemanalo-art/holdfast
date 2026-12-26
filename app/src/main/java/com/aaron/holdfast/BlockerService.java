@@ -438,7 +438,7 @@ public class BlockerService extends AccessibilityService {
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             if (SETTINGS_PKGS.contains(pkg) && rules.isGuardOn() && !setupAllowed()
                     && !rules.inInstallPermissionWindow() && tappedHoldfast(event)) {
-                shieldUp(SHIELD_BLOCK_MS);
+                shieldDark();
                 block(PROTECTED_PAGE, true);
             }
             return;
@@ -467,7 +467,7 @@ public class BlockerService extends AccessibilityService {
                 // and stops it before anything else can run, so the page must not be tapped at all.
                 boolean again = SystemClock.uptimeMillis() - adminPageAt < 400;
                 adminPageAt = SystemClock.uptimeMillis();
-                shieldUp(SHIELD_BLOCK_MS);
+                shieldDark();
                 if (!again) interruptAdminChange(PROTECTED_PAGE);
                 return;
             }
@@ -824,7 +824,7 @@ public class BlockerService extends AccessibilityService {
                 if (isSettings && !batteryAllowBox) {
                     String why = protectedSettingsPage(s, english);
                     if (why != null) {
-                        shieldUp(SHIELD_BLOCK_MS);
+                        shieldDark();
                         // Stepping back first closes the page (and any dialog on it), so it isn't
                         // still there the next time Settings is opened.
                         block(why, true);
@@ -833,7 +833,7 @@ public class BlockerService extends AccessibilityService {
                 }
                 if (isInstaller && s.has(APP_NAME)
                         && (s.has("uninstall") || (!english && !rules.inSelfUpdateWindow()))) {
-                    shieldUp(SHIELD_BLOCK_MS);
+                    shieldDark();
                     block("Uninstalling Holdfast is blocked. Turn protection off in the app first (24 hours).", true);
                     return true;
                 }
@@ -1074,7 +1074,12 @@ public class BlockerService extends AccessibilityService {
     private static final long SHIELD_READ_MS = 350;
     /** And this long on a page that is being closed. */
     private static final long SHIELD_BLOCK_MS = 1500;
-    private final Shield shield = new Shield(this);
+    private final Shield shield = new Shield(this, new Shield.Gate() {
+        @Override
+        public boolean mayDrop() {
+            return pageUnderShieldPassed();
+        }
+    });
     /** When a device admin page last opened (uptime ms). */
     private long adminPageAt = -10_000;
 
@@ -1086,14 +1091,46 @@ public class BlockerService extends AccessibilityService {
         }
     }
 
+    private void shieldDark() {
+        try {
+            shield.upDark(SHIELD_BLOCK_MS);
+        } catch (Throwable t) {
+            rules.recordError(t); // the ordinary block still runs
+        }
+    }
+
+    /**
+     * The page under the cover is judged once more before it can be tapped. A page that has
+     * nothing on it yet hasn't been judged, so the cover stays a little longer.
+     */
+    private boolean pageUnderShieldPassed() {
+        if (rules == null || instance != this) return true;
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null) return false;
+        String pkg = root.getPackageName().toString();
+        if (!SETTINGS_PKGS.contains(pkg) && !INSTALLER_PKGS.contains(pkg)) return true;
+        if (readScreen(root).size() < 2) return false;
+        return !checkSensitiveScreen(root, false);
+    }
+
     /** True if the row that was tapped is Holdfast's: its name stands on its own in it. */
     private static boolean tappedHoldfast(AccessibilityEvent event) {
         List<CharSequence> texts = event.getText();
-        if (texts == null) return false;
-        for (CharSequence t : texts) {
-            if (t != null && t.toString().trim().toLowerCase(Locale.ROOT).equals(APP_NAME)) return true;
+        if (texts != null) {
+            for (CharSequence t : texts) {
+                if (startsWithName(t)) return true;
+            }
         }
-        return false;
+        if (startsWithName(event.getContentDescription())) return true;
+        // Some lists send the tap without the words on the row, so the row itself is read.
+        AccessibilityNodeInfo row = event.getSource();
+        return row != null && readScreen(row).exact(APP_NAME);
+    }
+
+    /** "Holdfast" alone, or as the first item of a joined label ("Holdfast, 66 KB"). */
+    private static boolean startsWithName(CharSequence label) {
+        if (label == null) return false;
+        return label.toString().trim().toLowerCase(Locale.ROOT).split("\\s*[,\\n]\\s*", 2)[0].equals(APP_NAME);
     }
 
     /** The class of the last window Settings opened, as its window event named it. */
@@ -1125,6 +1162,10 @@ public class BlockerService extends AccessibilityService {
             if (cs == null) return;
             String t = cs.toString().trim().toLowerCase(Locale.ROOT);
             if (!t.isEmpty()) texts.add(t);
+        }
+
+        int size() {
+            return texts.size();
         }
 
         /** Some text on the screen contains this. */
