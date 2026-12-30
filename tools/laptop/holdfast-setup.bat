@@ -20,7 +20,15 @@ echo.
 choice /c 12 /n /m "Press 1 or 2: "
 set "JOB=%errorlevel%"
 if "%JOB%"=="2" goto phone
-echo Downloading the latest Holdfast...
+rem The lock needs build 48 or newer.
+if exist version.txt del /q version.txt
+curl -s -L -f -o version.txt https://github.com/aaronlancemanalo-art/holdfast/releases/latest/download/version.txt
+if errorlevel 1 goto nodl
+set "V="
+set /p V=<version.txt
+if not defined V goto nodl
+if %V% LSS 48 goto early
+echo Downloading Holdfast build %V%...
 if exist holdfast.apk del /q holdfast.apk
 curl -L -f -o holdfast.apk https://github.com/aaronlancemanalo-art/holdfast/releases/latest/download/holdfast.apk
 if errorlevel 1 goto nodl
@@ -80,6 +88,12 @@ set KEEPKEY=1
 type "%LOG%"
 echo.
 echo It did NOT work. Take a photo of this window and send it in the chat.
+goto end
+:early
+set KEEPKEY=1
+echo.
+echo NOT READY YET. The newest build online is %V%, and this needs 48.
+echo Nothing was changed. Close this window and try again later.
 goto end
 :nodl
 set KEEPKEY=1
