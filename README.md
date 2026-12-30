@@ -90,6 +90,8 @@ Starting the phone in Safe mode switches every added app off, and Android leaves
    `adb shell pm grant com.aaron.holdfast android.permission.WRITE_SECURE_SETTINGS`
 5. Holdfast notices, closes the window and switches USB debugging off again.
 
+**Keeping Holdfast installed.** Android can mark one app as "may not be uninstalled". The mark is part of the phone's own package list, so it holds in Safe mode too, where Holdfast can't run. It gives Holdfast no extra rights and updates still install. Only a computer can set it, so `tools/laptop/holdfast-setup.bat` does, by running `KeepInstalled` over the cable. The same file clears it again, once tamper protection has been off in the app (24 hours). It stops removal only: nothing is blocked while the phone is in Safe mode.
+
 USB debugging left on outside that window closes every added app until it is switched off (the Developer options page stays reachable for that).
 
 The block screen always has an **Open Holdfast** button, so the update and the 24-hour way out stay one tap away whatever else is being closed. If the main screen itself fails to draw, a bare screen with those two things takes its place.

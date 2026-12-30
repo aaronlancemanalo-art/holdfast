@@ -27,6 +27,8 @@ final class Repair {
 
     /** Android's switch for "ignore the Safe mode key at startup". */
     private static final String SAFE_BOOT_DISALLOWED = "safe_boot_disallowed";
+    /** 1 while tamper protection is on: KeepInstalled reads it before it lets Holdfast go. */
+    static final String PROTECTION_ON = "holdfast_protection";
     private static final String ADB_WIFI_ENABLED = "adb_wifi_enabled";
 
     static boolean granted(Context c) {
@@ -102,6 +104,14 @@ final class Repair {
             } catch (Throwable t) {
                 rules.recordError(t);
             }
+        }
+        try {
+            int on = guard && !rules.rescue() ? 1 : 0;
+            if (Settings.Global.getInt(cr, PROTECTION_ON, -1) != on) {
+                Settings.Global.putInt(cr, PROTECTION_ON, on);
+            }
+        } catch (Throwable t) {
+            rules.recordError(t);
         }
         try {
             boolean block = guard && rules.safeModeBlocked() && !rules.rescue();

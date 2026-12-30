@@ -1276,7 +1276,7 @@ public class Scenarios {
         new BootReceiver().onReceive(svc, new Intent());
         svc.onUnbind(new Intent());
         Sim.advance(500);
-        eq("protection off: nothing put back", android.provider.Settings.writes.toString(), "[]");
+        eq("protection off: nothing put back, only noted", android.provider.Settings.writes.toString(), "[holdfast_protection=0]");
         noError("self-repair");
 
         // ---- Safe mode ----
@@ -1720,6 +1720,32 @@ public class Scenarios {
         win(SETTINGS, "ManageExternalSources", page("Install unknown apps", "My Files", "Allow from this source"));
         starts("another app's permission page still closes", did(), "BACK,HOME|Letting apps install other apps");
         noError("SongScape updates");
+
+        // ---- the mark that keeps Holdfast installed is let go only after protection is off ----
+        fresh();
+        Context.secureSettingsGranted = true;
+        Repair.apply(svc, new Rules(svc));
+        eq("protection on is written down", android.provider.Settings.global.get("holdfast_protection"), "1");
+        ok("so the computer won't let go", !KeepInstalled.mayRelease("1") && !KeepInstalled.mayRelease(" 1 "));
+        new Rules(svc).requestRemoval(Rules.TYPE_GUARD, "");
+        Repair.apply(svc, new Rules(svc));
+        eq("asking is not enough", android.provider.Settings.global.get("holdfast_protection"), "1");
+        Sim.advance(Rules.DELAY_MS + 60_000);
+        new Rules(svc).tick();
+        Repair.apply(svc, new Rules(svc));
+        eq("after the wait it is off", android.provider.Settings.global.get("holdfast_protection"), "0");
+        ok("and the computer may let go", KeepInstalled.mayRelease("0") && KeepInstalled.mayRelease("null"));
+        Context.secureSettingsGranted = false;
+        java.io.PrintStream out = System.out;
+        java.io.ByteArrayOutputStream heard = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(heard, true));
+        int before = KeepInstalled.run("status"), set = KeepInstalled.run("on");
+        System.setOut(out);
+        eq("the computer's side: free, then kept", heard.toString().replace(System.lineSeparator(), "|"),
+                "FREE: Holdfast can be uninstalled.|KEPT: Holdfast can't be uninstalled.|");
+        ok("and it reports success", before == 0 && set == 0
+                && android.content.pm.IPackageManager.kept.contains("com.aaron.holdfast0"));
+        noError("keeping Holdfast installed");
 
         // ---- odds and ends ----
         fresh();
